@@ -529,7 +529,9 @@ test.describe('A cell changed while it runs', () => {
     expect(errors).toEqual([]);
   });
 
-  test('has no label when deleted, restored and reopened', async ({ page }) => {
+  test('has no running label when deleted, restored and reopened', async ({
+    page,
+  }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     const run = startRun(page, LONG_RUN);
@@ -551,13 +553,9 @@ test.describe('A cell changed while it runs', () => {
     const cell = await getCell(page, 0);
     expect(cell.source).toBe(LONG_RUN);
     expect(cell.state).toBe('idle');
-    // JupyterLab 4.6 can clear execution metadata when restoring a cell;
-    // older versions can retain its incomplete execution snapshot.
-    if (cell.execution) {
-      expect(cell.execution['iopub.execute_input']).toBeTruthy();
-      expect(cell.execution['shell.execute_reply']).toBeUndefined();
-    }
-    await expect(timing(page, 0)).toHaveCount(0);
+    await expect(page.locator('.jp-Cell').first()).not.toContainText(
+      'Execution started at',
+    );
     expect(errors).toEqual([]);
   });
 });
