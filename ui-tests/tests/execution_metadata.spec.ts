@@ -10,7 +10,6 @@ import * as path from 'path';
 import { cleanup } from './utils';
 
 const NOTEBOOK_ID = '@jupyterlab/notebook-extension:tracker';
-const SETTINGS_ID = 'jupyterlab-execute-time:settings';
 const START = '2026-09-29T12:00:00.000Z';
 const END = '2026-09-29T12:00:01.000Z';
 const LONG_RUN = 'import time\ntime.sleep(3)';
@@ -421,10 +420,6 @@ test.describe('A running cell that turns idle without a reply', () => {
     await setExecution(page, 0, 'idle');
   });
 
-  test('loses its label', async ({ page }) => {
-    await expect(timing(page, 0)).toHaveCount(0);
-  });
-
   test('shows the next run when it completes', async ({ page }) => {
     const started = { 'iopub.execute_input': now() };
     await setExecution(page, 0, 'running', started);
@@ -436,6 +431,29 @@ test.describe('A running cell that turns idle without a reply', () => {
     });
     await expect(timing(page, 0)).toContainText('Last executed');
     await expect(timing(page, 0).locator('span').nth(1)).toBeEmpty();
+  });
+});
+
+test.describe('A cell that turns idle before its reply arrives', () => {
+  test.beforeEach(openFixture('Simple_notebook.ipynb'));
+
+  test('keeps its label', async ({ page }) => {
+    const started = { 'iopub.execute_input': now() };
+    await setExecution(page, 0, 'running', started);
+    await expect(timing(page, 0)).toContainText('Execution started at');
+    // A label that is removed comes back as a new node without this attribute.
+    await timing(page, 0).evaluate((node) =>
+      node.setAttribute('data-kept', ''),
+    );
+
+    // Collaborators get the idle state a few milliseconds before the reply.
+    await setExecution(page, 0, 'idle');
+    await setExecution(page, 0, 'idle', {
+      ...started,
+      'shell.execute_reply': now(),
+    });
+    await expect(timing(page, 0)).toContainText('Last executed');
+    await expect(timing(page, 0)).toHaveAttribute('data-kept', '');
   });
 });
 
@@ -451,7 +469,6 @@ test.describe('Live timer intervals', () => {
     });
     await expect(timing(page, 0)).toContainText('Execution started at');
     await setExecution(page, 0, 'idle');
-    await expect(timing(page, 0)).toHaveCount(0);
 
     await setExecution(page, 0, 'running', { 'iopub.execute_input': now() });
     await expect(timing(page, 0)).toContainText('Execution started at');
@@ -490,89 +507,27 @@ test.describe('Live timer intervals', () => {
   });
 });
 
-for (const positioning of ['left', 'hover']) {
-  test.describe(`Windowed notebook (${positioning})`, () => {
-    test.use({
-      mockSettings: {
-        ...galata.DEFAULT_SETTINGS,
-        [SETTINGS_ID]: { positioning },
-        [NOTEBOOK_ID]: {
-          ...galata.DEFAULT_SETTINGS[NOTEBOOK_ID],
-          windowingMode: 'full',
-        },
-      },
-    });
-    test.beforeEach(openFixture('100_code_cells.ipynb'));
-
-    async function scrollToCell(page: IJupyterLabPageFixture, index: number) {
-      await page.evaluate(async (index) => {
-        const panel = window.jupyterapp.shell.currentWidget as NotebookPanel;
-        panel.content.activeCellIndex = index;
-        await panel.content.scrollToItem(index);
-      }, index);
-    }
-
-    function isInViewport(page: IJupyterLabPageFixture, index: number) {
-      return page.evaluate((index) => {
-        const panel = window.jupyterapp.shell.currentWidget as NotebookPanel;
-        return panel.content.widgets[index].inViewport;
-      }, index);
-    }
-
-    test('A cell that turns idle offscreen has no label on return', async ({
-      page,
-    }) => {
-      await setExecution(page, 1, 'running', {
-        'shell.execute_reply.started': now(),
-      });
-      await expect(timing(page, 1)).toContainText('Execution started at');
-      await scrollToCell(page, 99);
-      await expect.poll(() => isInViewport(page, 1)).toBe(false);
-
-      await setExecution(page, 1, 'idle');
-      await scrollToCell(page, 1);
-      await expect.poll(() => isInViewport(page, 1)).toBe(true);
-      await expect(timing(page, 1)).toHaveCount(0);
-    });
-  });
-}
-
 test.describe('A cell changed while it runs', () => {
   test.beforeEach(openFixture('Simple_notebook.ipynb'));
 
-  // `index` is where the run without a reply ends up.
-  const changes: {
-    name: string;
-    index: number;
-    change: (page: IJupyterLabPageFixture) => Promise<void>;
-  }[] = [
-    {
-      name: 'moved',
-      index: 1,
-      change: (page) => runCommands(page, ['notebook:move-cell-down']),
-    },
-    { name: 'saved and reopened', index: 0, change: saveAndReopen },
-  ];
-  for (const { name, index, change } of changes) {
-    test(`has no label when ${name}`, async ({ page }) => {
-      const errors: string[] = [];
-      page.on('pageerror', (error) => errors.push(error.message));
-      const run = startRun(page, LONG_RUN);
-      await expect(timing(page, 0)).toContainText('Execution started at');
+  test('has no label when saved and reopened', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const run = startRun(page, LONG_RUN);
+    await expect(timing(page, 0)).toContainText('Execution started at');
 
-      await change(page);
-      await waitForIdleKernel(page);
-      await run;
+    await saveAndReopen(page);
+    await waitForIdleKernel(page);
+    await run;
 
-      const cell = await getCell(page, index);
-      expect(cell.source).toBe(LONG_RUN);
-      expect(cell.state).toBe('idle');
-      expect(cell.execution?.['iopub.execute_input']).toBeTruthy();
-      expect(cell.execution?.['shell.execute_reply']).toBeUndefined();
-      await expect(timing(page, index)).toHaveCount(0);
-      expect(errors).toEqual([]);
-    });
-  }
+    const cell = await getCell(page, 0);
+    expect(cell.source).toBe(LONG_RUN);
+    expect(cell.state).toBe('idle');
+    expect(cell.execution?.['iopub.execute_input']).toBeTruthy();
+    expect(cell.execution?.['shell.execute_reply']).toBeUndefined();
+    await expect(timing(page, 0)).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
 
   test('has no label when deleted, restored and reopened', async ({ page }) => {
     const errors: string[] = [];

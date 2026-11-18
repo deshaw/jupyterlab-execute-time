@@ -212,22 +212,17 @@ export default class ExecuteTimeWidget extends Widget {
       };
       this._cellSlotMap[cellModel.id] = fn;
       cellModel.metadataChanged.connect(fn, this);
-      cellModel.stateChanged.connect(this._cellStateChanged, this);
 
-      // Keep the identifier and signals available during cell model disposal.
+      // Copy cell model identifier and store a reference to `metadataChanged`
+      // signal to keep them available even during cell model disposal.
       const id = cellModel.id;
       const metadataChanged = cellModel.metadataChanged;
-      const stateChanged = cellModel.stateChanged;
 
       // Register a model disposal handler on the underlying shared model,
       // see the explanation in `updateConnectedCell()` method.
       const deregisterOnDisposal = () => {
         runStore.keepLastRun(cellModel);
-        this._deregisterMetadataChanges({
-          metadataChanged,
-          stateChanged,
-          id,
-        } as ICellModel);
+        this._deregisterMetadataChanges({ metadataChanged, id } as ICellModel);
         cellModel.sharedModel.disposed.disconnect(deregisterOnDisposal, this);
       };
       this._cellDisposedSlotMap[cellModel.id] = deregisterOnDisposal;
@@ -244,7 +239,6 @@ export default class ExecuteTimeWidget extends Widget {
       const fn = this._cellSlotMap[cellModel.id];
       if (fn) {
         cellModel.metadataChanged.disconnect(fn, this);
-        cellModel.stateChanged.disconnect(this._cellStateChanged, this);
         const disposedFn = this._cellDisposedSlotMap[cellModel.id];
         if (disposedFn) {
           // Re-enabling the extension connects a new disposal hook, so remove this one.
@@ -271,23 +265,6 @@ export default class ExecuteTimeWidget extends Widget {
         console.error(`Could not find code cell for model: ${cellModel}`);
       }
     }
-  }
-
-  private _cellStateChanged(cellModel: ICellModel, args: { name: string }) {
-    if (args.name !== 'executionState') {
-      return;
-    }
-    // The running client records the reply in the same task as the idle state;
-    // collaborators get it in a later message and render the node again.
-    void Promise.resolve().then(() => {
-      if (this.isDisposed || this._panel.isDisposed) {
-        return;
-      }
-      const cell = this._getCodeCell(cellModel);
-      if (cell && !cell.isDisposed && this._isCellOrphaned(cell)) {
-        this._cellMetadataChanged(cellModel, true);
-      }
-    });
   }
 
   /**
