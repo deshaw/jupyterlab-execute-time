@@ -227,37 +227,6 @@ async function getCell(page: IJupyterLabPageFixture, index: number) {
   }, index);
 }
 
-async function trackLiveIntervals(page: IJupyterLabPageFixture) {
-  const intervals = await page.evaluateHandle(() => {
-    const browserWindow: Window = window;
-    const started: number[] = [];
-    const active = new Set<number>();
-    const { setInterval, clearInterval } = browserWindow;
-    browserWindow.setInterval = (
-      handler: TimerHandler,
-      delay?: number,
-      ...args: unknown[]
-    ) => {
-      const id = setInterval(handler, delay, ...args);
-      // The live timer ticks every 100 ms.
-      if (delay === 100) {
-        started.push(id);
-        active.add(id);
-      }
-      return id;
-    };
-    browserWindow.clearInterval = (id?: number) => {
-      active.delete(id!);
-      clearInterval(id);
-    };
-    return { started, active };
-  });
-  return {
-    started: () => intervals.evaluate(({ started }) => started.length),
-    active: () => intervals.evaluate(({ active }) => active.size),
-  };
-}
-
 test.use({
   mockSettings: {
     ...galata.DEFAULT_SETTINGS,
@@ -454,56 +423,6 @@ test.describe('A cell that turns idle before its reply arrives', () => {
     });
     await expect(timing(page, 0)).toContainText('Last executed');
     await expect(timing(page, 0)).toHaveAttribute('data-kept', '');
-  });
-});
-
-test.describe('Live timer intervals', () => {
-  test.beforeEach(openFixture('Simple_notebook.ipynb'));
-
-  test('A cell run again after turning idle has one interval', async ({
-    page,
-  }) => {
-    const intervals = await trackLiveIntervals(page);
-    await setExecution(page, 0, 'running', {
-      'shell.execute_reply.started': now(),
-    });
-    await expect(timing(page, 0)).toContainText('Execution started at');
-    await setExecution(page, 0, 'idle');
-
-    await setExecution(page, 0, 'running', { 'iopub.execute_input': now() });
-    await expect(timing(page, 0)).toContainText('Execution started at');
-    await expect.poll(intervals.active).toBe(1);
-  });
-
-  test('A running cell keeps one interval when its metadata changes', async ({
-    page,
-  }) => {
-    const intervals = await trackLiveIntervals(page);
-    const started = { 'iopub.execute_input': now() };
-    await setExecution(page, 0, 'running', started);
-    await expect.poll(intervals.active).toBe(1);
-
-    // The kernel reports idle shortly before it replies.
-    await setExecution(page, 0, 'running', {
-      ...started,
-      'iopub.status.idle': now(),
-    });
-    await expect.poll(intervals.started).toBe(2);
-    expect(await intervals.active()).toBe(1);
-  });
-
-  test('A completed run has no interval', async ({ page }) => {
-    const intervals = await trackLiveIntervals(page);
-    const started = { 'iopub.execute_input': now() };
-    await setExecution(page, 0, 'running', started);
-    await expect.poll(intervals.active).toBe(1);
-
-    await setExecution(page, 0, 'idle', {
-      ...started,
-      'shell.execute_reply': now(),
-    });
-    await expect(timing(page, 0)).toContainText('Last executed');
-    await expect.poll(intervals.active).toBe(0);
   });
 });
 

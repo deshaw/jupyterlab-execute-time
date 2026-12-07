@@ -154,12 +154,9 @@ export default class ExecuteTimeWidget extends Widget {
     settings.changed.connect(this._updateSettings, this);
   }
 
-  dispose(): void {
+  dispose() {
     if (this.isDisposed) {
       return;
-    }
-    for (const cell of this._executionTimers.keys()) {
-      this._clearExecutionTimer(cell);
     }
     // Closing a notebook disposes its cell models after this widget, so their
     // disposal hooks do not run.
@@ -290,18 +287,9 @@ export default class ExecuteTimeWidget extends Widget {
    * @private
    */
   _removeExecuteNode(cell: CodeCell) {
-    this._clearExecutionTimer(cell);
     const executionTimeNode = cell.node.querySelector(`.${EXECUTE_TIME_CLASS}`);
     if (executionTimeNode) {
       executionTimeNode.remove();
-    }
-  }
-
-  private _clearExecutionTimer(cell: CodeCell): void {
-    const timer = this._executionTimers.get(cell);
-    if (timer !== undefined) {
-      window.clearInterval(timer);
-      this._executionTimers.delete(cell);
     }
   }
 
@@ -316,9 +304,6 @@ export default class ExecuteTimeWidget extends Widget {
   _isCellOrphaned(cell: CodeCell): boolean {
     const executionState = cell.model.executionState;
     const executionMetadata = cell.model.getMetadata('execution') as JSONObject;
-    if (!executionMetadata || !JSONExt.isObject(executionMetadata)) {
-      return false;
-    }
     const start =
       executionMetadata['shell.execute_reply.started'] ||
       executionMetadata['iopub.execute_input'];
@@ -337,15 +322,11 @@ export default class ExecuteTimeWidget extends Widget {
    * @private
    */
   async _updateCodeCell(cell: CodeCell, disableHighlight: boolean) {
-    this._clearExecutionTimer(cell);
     // First update and store current update number.
     const updateNumber = this._increaseUpdateCounter(cell);
     // Cells don't have inputArea attributes until they are ready; wait for this.
     // Cells can be in the viewport but not yet ready when the `defer` mode is used.
     await cell.ready;
-    if (cell.isDisposed || this.isDisposed || this._panel.isDisposed) {
-      return;
-    }
     // Wait until the cell is in the viewport before querying for the node,
     // as otherwise it would not be found as contents are detached from DOM.
     if (!cell.inViewport) {
@@ -354,20 +335,10 @@ export default class ExecuteTimeWidget extends Widget {
         return;
       }
     }
-    // Only the latest pending update may render or start a live interval.
-    if (
-      cell.isDisposed ||
-      this.isDisposed ||
-      !this._settings.enabled ||
-      updateNumber !== this._updateCounter.get(cell)
-    ) {
-      return;
-    }
     const executionMetadata = cell.model.getMetadata('execution') as JSONObject;
     if (executionMetadata && JSONExt.isObject(executionMetadata)) {
       // Early exit if cell is in orphaned state
       if (this._isCellOrphaned(cell)) {
-        this._removeExecuteNode(cell);
         return;
       }
       let executionTimeNode: HTMLDivElement = cell.node.querySelector(
@@ -485,16 +456,14 @@ export default class ExecuteTimeWidget extends Widget {
         }
       } else if (startTime) {
         if (this._settings.showLiveExecutionTime) {
-          const workingTimer = window.setInterval(() => {
+          const workingTimer = setInterval(() => {
             if (
               cell.isDisposed ||
-              this.isDisposed ||
-              !this._settings.enabled ||
               !executionTimeNode.children[0].textContent.startsWith(
                 'Execution started at',
               )
             ) {
-              this._clearExecutionTimer(cell);
+              clearInterval(workingTimer);
               return;
             }
 
@@ -502,12 +471,9 @@ export default class ExecuteTimeWidget extends Widget {
               'execution',
             ) as JSONObject;
             if (!executionMetadata || executionMetadata['execution_failed']) {
-              // Stop if the execution was rescheduled or failed.
-              this._clearExecutionTimer(cell);
-              void this._updateCodeCell(cell, disableHighlight).catch(
-                console.error,
-              );
-              return;
+              // (if cell got re-scheduled the metadata will be empty too)
+              clearInterval(workingTimer);
+              return this._updateCodeCell(cell, disableHighlight);
             }
 
             if (
@@ -521,7 +487,6 @@ export default class ExecuteTimeWidget extends Widget {
               }`;
             }
           }, 100);
-          this._executionTimers.set(cell, workingTimer);
         }
         msg = `Execution started at ${getTimeString(
           startTime,
@@ -734,7 +699,6 @@ export default class ExecuteTimeWidget extends Widget {
    * The counter of updates ever scheduled for each existing cell.
    */
   private _updateCounter: WeakMap<CodeCell, number> = new WeakMap();
-  private _executionTimers: Map<CodeCell, number> = new Map();
   private _cellSlotMap: {
     [id: string]: () => void;
   } = {};
