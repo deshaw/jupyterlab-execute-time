@@ -295,7 +295,8 @@ export default class ExecuteTimeWidget extends Widget {
 
   /**
    * Check if a cell is in an orphaned execution state.
-   * This typically happens when a cell is duplicated while running.
+   * This can happen when duplicating a running cell or loading incomplete
+   * execution metadata.
    * @param cell
    * @returns true if the cell is orphaned
    * @private
@@ -303,15 +304,16 @@ export default class ExecuteTimeWidget extends Widget {
   _isCellOrphaned(cell: CodeCell): boolean {
     const executionState = cell.model.executionState;
     const executionMetadata = cell.model.getMetadata('execution') as JSONObject;
-    const hasExecuteInput = 'iopub.execute_input' in executionMetadata;
-    const hasReply = 'shell.execute_reply' in executionMetadata;
-    const hasFailed = 'execution_failed' in executionMetadata;
+    const start =
+      executionMetadata['shell.execute_reply.started'] ||
+      executionMetadata['iopub.execute_input'];
+    const end =
+      executionMetadata['shell.execute_reply'] ||
+      executionMetadata['execution_failed'];
 
     // Cell is orphaned if it started executing but never completed
     // and will never receive a reply
-    return (
-      executionState === 'idle' && hasExecuteInput && !hasReply && !hasFailed
-    );
+    return executionState === 'idle' && !!start && !end;
   }
 
   /**
@@ -406,7 +408,7 @@ export default class ExecuteTimeWidget extends Widget {
       const startTime = startTimeStr ? new Date(startTimeStr) : null;
       // This is the time the kernel is done processing and starts replying
       const failed = executionMetadata['execution_failed'];
-      const endTimeStr = (executionMetadata['shell.execute_reply'] ??
+      const endTimeStr = (executionMetadata['shell.execute_reply'] ||
         failed) as string | null;
       const endTime = endTimeStr ? new Date(endTimeStr) : null;
       // shell.execute_reply can be one of:  One of: 'ok' OR 'error' OR 'aborted'
