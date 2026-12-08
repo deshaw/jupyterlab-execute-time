@@ -14,6 +14,7 @@
 
 - Secure the GH actions with zizmor [#145](https://github.com/deshaw/jupyterlab-execute-time/pull/145)
 - Use jupyter-builder and `@jupyter/eslint-plugin`, harden against supply chain attacks [#146](https://github.com/deshaw/jupyterlab-execute-time/pull/146)
+- Fix flaky outputs per second test caused by a `NameError` [#153](https://github.com/deshaw/jupyterlab-execute-time/pull/153)
 
 ## [3.3.0](https://github.com/deshaw/jupyterlab-execute-time/compare/v3.2.0...v3.3.0) (2025-12-23)
 
