@@ -1,4 +1,4 @@
-## [3.4.0](https://github.com/deshaw/jupyterlab-execute-time/compare/v3.3.0...v3.4.0) (2026-12-08)
+## [3.4.0](https://github.com/deshaw/jupyterlab-execute-time/compare/v3.3.0...v3.4.0) (2026-12-09)
 
 ### Added
 
