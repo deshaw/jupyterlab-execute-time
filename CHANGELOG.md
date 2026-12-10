@@ -1,3 +1,21 @@
+## [3.4.0](https://github.com/deshaw/jupyterlab-execute-time/compare/v3.3.0...v3.4.0) (2026-12-10)
+
+### Added
+
+- Add timezone setting to render timestamps in a fixed time zone [#144](https://github.com/deshaw/jupyterlab-execute-time/pull/144)
+
+### Fixed
+
+- Fix a memory leak and three minor bugs resulting in console errors [#146](https://github.com/deshaw/jupyterlab-execute-time/pull/146)
+- Preserve execution time history across cell lifecycle changes [#148](https://github.com/deshaw/jupyterlab-execute-time/pull/148)
+- Fix infinite timer on idle cells with incomplete timing metadata [#151](https://github.com/deshaw/jupyterlab-execute-time/pull/151)
+
+### Maintenance
+
+- Secure the GH actions with zizmor [#145](https://github.com/deshaw/jupyterlab-execute-time/pull/145)
+- Use jupyter-builder and `@jupyter/eslint-plugin`, harden against supply chain attacks [#146](https://github.com/deshaw/jupyterlab-execute-time/pull/146)
+- Fix flaky outputs per second test caused by a `NameError` [#153](https://github.com/deshaw/jupyterlab-execute-time/pull/153)
+
 ## [3.3.0](https://github.com/deshaw/jupyterlab-execute-time/compare/v3.2.0...v3.3.0) (2025-12-23)
 
 ### Added
