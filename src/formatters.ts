@@ -52,6 +52,10 @@ export const getTimeDiff = (end: Date, start: Date): string => {
   if (ms < MS_IN_SEC) {
     return `${ms}ms`;
   }
+  // Round to the precision shown (10ms below an hour, 1s above) before
+  // splitting into units, so that 59.999s shows as "1m 0.00s", not "60.00s".
+  const precision = ms < MS_IN_HR ? 10 : MS_IN_SEC;
+  ms = Math.round(ms / precision) * precision;
   const days = Math.floor(ms / MS_IN_DAY);
   ms = ms % MS_IN_DAY;
 

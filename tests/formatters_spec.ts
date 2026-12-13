@@ -44,4 +44,14 @@ describe('formatters', () => {
       ),
     ).to.eql('1d 2h 18m');
   });
+  it('carries rounded seconds into the next unit', () => {
+    const start = new Date(1575410562487);
+    const after = (ms: number) =>
+      getTimeDiff(new Date(start.getTime() + ms), start);
+    expect(after(59999)).to.eql('1m 0.00s');
+    expect(after(60 * 1000 + 59999)).to.eql('2m 0.00s');
+    expect(after(60 * 60 * 1000 - 1)).to.eql('1h 0m 0s');
+    expect(after(60 * 60 * 1000 + 59600)).to.eql('1h 1m 0s');
+    expect(after(24 * 60 * 60 * 1000 - 1)).to.eql('1d 0h 0m');
+  });
 });
